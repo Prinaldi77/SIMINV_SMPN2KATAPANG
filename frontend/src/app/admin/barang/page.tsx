@@ -65,6 +65,12 @@ export default function DataBarangPage() {
   const [statusFilter, setStatusFilter] = useState("Semua");
   const [isScannerOpen, setIsScannerOpen] = useState(false);
   const [isAddModalOpen, setIsAddModalOpen] = useState(false);
+  const [isCategoryModalOpen, setIsCategoryModalOpen] = useState(false);
+  const [newCategory, setNewCategory] = useState({
+    kode_kategori: "",
+    nama_kategori: "",
+    deskripsi: "",
+  });
   const [toastMessage, setToastMessage] = useState<string | null>(null);
   const [gambarFile, setGambarFile] = useState<File | null>(null);
 
@@ -234,6 +240,13 @@ export default function DataBarangPage() {
           >
             <Download className="w-3.5 h-3.5 text-slate-500" />
             <span>Export Laporan</span>
+          </button>
+          <button
+            onClick={() => setIsCategoryModalOpen(true)}
+            className="flex items-center gap-1.5 px-3 py-2 bg-white border border-slate-300 rounded-lg text-xs font-semibold text-slate-700 hover:bg-slate-50 shadow-sm"
+          >
+            <Plus className="w-3.5 h-3.5 text-slate-500" />
+            <span>Tambah Kategori</span>
           </button>
           <button
             onClick={() => setIsAddModalOpen(true)}
@@ -697,7 +710,104 @@ export default function DataBarangPage() {
         </div>
       )}
 
-      {/* Floating Design Preview Button */}
+      {/* Modal: Tambah Kategori Baru */}
+      {isCategoryModalOpen && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4">
+          <div className="bg-white rounded-2xl max-w-md w-full p-6 shadow-2xl border border-slate-200">
+            <div className="flex items-center justify-between pb-3 border-b border-slate-200">
+              <h3 className="text-base font-bold text-slate-900 flex items-center gap-2">
+                <Plus className="w-4 h-4 text-blue-600" />
+                Tambah Kategori Barang
+              </h3>
+              <button
+                onClick={() => setIsCategoryModalOpen(false)}
+                className="p-1 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-100"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            <form
+              onSubmit={async (e) => {
+                e.preventDefault();
+                setSubmitting(true);
+                try {
+                  const res = await apiFetch<{ data: KategoriOption }>("/kategori", {
+                    method: "POST",
+                    body: JSON.stringify(newCategory),
+                  });
+                  setIsCategoryModalOpen(false);
+                  setNewCategory({ kode_kategori: "", nama_kategori: "", deskripsi: "" });
+                  if (res.data?.id) {
+                    setNewItem((prev) => ({ ...prev, kategori_id: String(res.data.id) }));
+                  }
+                  showToast(`Kategori "${res.data?.nama_kategori || ""}" berhasil ditambahkan!`);
+                  await loadData();
+                } catch (err: any) {
+                  showToast(err.message || "Gagal menambah kategori.");
+                } finally {
+                  setSubmitting(false);
+                }
+              }}
+              className="py-4 space-y-3.5 text-xs"
+            >
+              <div>
+                <label className="font-semibold text-slate-700 block mb-1">Kode Kategori</label>
+                <input
+                  type="text"
+                  required
+                  placeholder="Contoh: KAT-KOM"
+                  value={newCategory.kode_kategori}
+                  onChange={(e) => setNewCategory({ ...newCategory, kode_kategori: e.target.value })}
+                  className="w-full p-2 bg-slate-50 border border-slate-300 rounded-lg font-mono font-bold"
+                />
+              </div>
+
+              <div>
+                <label className="font-semibold text-slate-700 block mb-1">Nama Kategori</label>
+                <input
+                  type="text"
+                  required
+                  placeholder="Contoh: Komputer & Laptop"
+                  value={newCategory.nama_kategori}
+                  onChange={(e) => setNewCategory({ ...newCategory, nama_kategori: e.target.value })}
+                  className="w-full p-2 border border-slate-300 rounded-lg"
+                />
+              </div>
+
+              <div>
+                <label className="font-semibold text-slate-700 block mb-1">Deskripsi (Opsional)</label>
+                <textarea
+                  rows={2}
+                  placeholder="Keterangan singkat jenis aset..."
+                  value={newCategory.deskripsi}
+                  onChange={(e) => setNewCategory({ ...newCategory, deskripsi: e.target.value })}
+                  className="w-full p-2 border border-slate-300 rounded-lg"
+                />
+              </div>
+
+              <div className="pt-4 border-t border-slate-200 flex justify-end gap-2">
+                <button
+                  type="button"
+                  onClick={() => setIsCategoryModalOpen(false)}
+                  className="px-4 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-lg font-semibold"
+                >
+                  Batal
+                </button>
+                <button
+                  type="submit"
+                  disabled={submitting}
+                  className="px-4 py-2 bg-[#1A3673] hover:bg-[#152C5E] disabled:opacity-60 text-white rounded-lg font-semibold flex items-center gap-1.5"
+                >
+                  <Plus className="w-3.5 h-3.5" />
+                  {submitting ? "Menyimpan..." : "Simpan Kategori"}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
       <BarcodeScannerModal
         isOpen={isScannerOpen}
         onClose={() => setIsScannerOpen(false)}

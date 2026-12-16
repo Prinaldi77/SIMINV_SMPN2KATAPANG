@@ -10,8 +10,10 @@ import {
   Info,
   CheckCircle2,
   FileCheck2,
+  Plus,
+  X,
 } from "lucide-react";
-import { apiFetch } from "@/lib/api";
+import { apiFetch, getAuthUser } from "@/lib/api";
 
 interface RuanganSummary {
   id: number;
@@ -65,26 +67,49 @@ const SEKOLAH = {
 
 export default function KartuInventarisRuanganPage() {
   const [rooms, setRooms] = useState<RuanganSummary[]>([]);
+  const [users, setUsers] = useState<{ id: number; name: string; jabatan: string }[]>([]);
+  const [isAdmin, setIsAdmin] = useState(false);
   const [selectedRoomId, setSelectedRoomId] = useState<number | null>(null);
   const [kirData, setKirData] = useState<KirDetail | null>(null);
   const [loading, setLoading] = useState(true);
   const [toastMsg, setToastMsg] = useState<string | null>(null);
+  const [isAddRoomOpen, setIsAddRoomOpen] = useState(false);
+  const [submitting, setSubmitting] = useState(false);
+  const [newRoom, setNewRoom] = useState({
+    kode_ruangan: "",
+    nama_ruangan: "",
+    gedung: "Gedung Utama",
+    lantai: "Lantai 1",
+    penanggung_jawab_id: "",
+  });
+
+  const loadRooms = async (selectId?: number) => {
+    try {
+      const res = await apiFetch<{ data: RuanganSummary[] }>("/ruangan");
+      const list = res.data || [];
+      setRooms(list);
+      if (selectId) {
+        setSelectedRoomId(selectId);
+      } else if (list.length > 0 && !selectedRoomId) {
+        setSelectedRoomId(list[0].id);
+      } else if (list.length === 0) {
+        setLoading(false);
+      }
+    } catch (err: any) {
+      showToast(err.message || "Gagal memuat daftar ruangan.");
+      setLoading(false);
+    }
+  };
 
   useEffect(() => {
-    apiFetch<{ data: RuanganSummary[] }>("/ruangan")
-      .then((res) => {
-        const list = res.data || [];
-        setRooms(list);
-        if (list.length > 0) {
-          setSelectedRoomId(list[0].id);
-        } else {
-          setLoading(false);
-        }
-      })
-      .catch((err) => {
-        showToast(err.message || "Gagal memuat daftar ruangan.");
-        setLoading(false);
-      });
+    const adminFlag = getAuthUser()?.role === "admin";
+    setIsAdmin(adminFlag);
+    loadRooms();
+    if (adminFlag) {
+      apiFetch<{ data: { id: number; name: string; jabatan: string }[] }>("/users")
+        .then((res) => setUsers(res.data || []))
+        .catch(() => {});
+    }
   }, []);
 
   useEffect(() => {
@@ -142,13 +167,15 @@ export default function KartuInventarisRuanganPage() {
         </div>
 
         <div className="flex items-center gap-2.5">
-          <button
-            onClick={() => showToast("Modal ganti penanggung jawab ruangan dibuka.")}
-            className="flex items-center gap-1.5 px-3 py-2 bg-white border border-slate-300 rounded-lg text-xs font-semibold text-slate-700 hover:bg-slate-50 shadow-sm"
-          >
-            <UserCheck className="w-3.5 h-3.5 text-slate-500" />
-            <span>Ubah Penanggung Jawab</span>
-          </button>
+          {isAdmin && (
+            <button
+              onClick={() => setIsAddRoomOpen(true)}
+              className="flex items-center gap-1.5 px-3 py-2 bg-white border border-slate-300 rounded-lg text-xs font-semibold text-slate-700 hover:bg-slate-50 shadow-sm"
+            >
+              <Plus className="w-3.5 h-3.5 text-slate-600" />
+              <span>Tambah Ruangan</span>
+            </button>
+          )}
 
           <button
             onClick={() => showToast("Format Excel KIR siap diunduh.")}
@@ -517,7 +544,142 @@ export default function KartuInventarisRuanganPage() {
         </div>
       </div>
 
-      {/* Floating Design Preview Button */}
+      {/* Modal: Tambah Ruangan Baru */}
+      {isAddRoomOpen && (
+        <div className="no-print fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4">
+          <div className="bg-white rounded-2xl max-w-md w-full p-6 shadow-2xl border border-slate-200">
+            <div className="flex items-center justify-between pb-3 border-b border-slate-200">
+              <h3 className="text-base font-bold text-slate-900 flex items-center gap-2">
+                <Building className="w-4 h-4 text-blue-600" />
+                Tambah Ruangan Baru
+              </h3>
+              <button
+                onClick={() => setIsAddRoomOpen(false)}
+                className="p-1 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-100"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            <form
+              onSubmit={async (e) => {
+                e.preventDefault();
+                setSubmitting(true);
+                try {
+                  const res = await apiFetch<{ data: RuanganSummary }>("/ruangan", {
+                    method: "POST",
+                    body: JSON.stringify({
+                      ...newRoom,
+                      penanggung_jawab_id: newRoom.penanggung_jawab_id
+                        ? Number(newRoom.penanggung_jawab_id)
+                        : null,
+                    }),
+                  });
+                  setIsAddRoomOpen(false);
+                  setNewRoom({
+                    kode_ruangan: "",
+                    nama_ruangan: "",
+                    gedung: "Gedung Utama",
+                    lantai: "Lantai 1",
+                    penanggung_jawab_id: "",
+                  });
+                  showToast(`Ruangan "${res.data?.nama_ruangan || ""}" berhasil ditambahkan!`);
+                  await loadRooms(res.data?.id);
+                } catch (err: any) {
+                  showToast(err.message || "Gagal menambah ruangan.");
+                } finally {
+                  setSubmitting(false);
+                }
+              }}
+              className="py-4 space-y-3.5 text-xs"
+            >
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="font-semibold text-slate-700 block mb-1">Kode Ruangan</label>
+                  <input
+                    type="text"
+                    required
+                    placeholder="Contoh: R-GURU"
+                    value={newRoom.kode_ruangan}
+                    onChange={(e) => setNewRoom({ ...newRoom, kode_ruangan: e.target.value })}
+                    className="w-full p-2 bg-slate-50 border border-slate-300 rounded-lg font-mono font-bold"
+                  />
+                </div>
+                <div>
+                  <label className="font-semibold text-slate-700 block mb-1">Nama Ruangan</label>
+                  <input
+                    type="text"
+                    required
+                    placeholder="Contoh: Ruang Guru"
+                    value={newRoom.nama_ruangan}
+                    onChange={(e) => setNewRoom({ ...newRoom, nama_ruangan: e.target.value })}
+                    className="w-full p-2 border border-slate-300 rounded-lg"
+                  />
+                </div>
+              </div>
+
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="font-semibold text-slate-700 block mb-1">Gedung</label>
+                  <input
+                    type="text"
+                    required
+                    value={newRoom.gedung}
+                    onChange={(e) => setNewRoom({ ...newRoom, gedung: e.target.value })}
+                    className="w-full p-2 border border-slate-300 rounded-lg"
+                  />
+                </div>
+                <div>
+                  <label className="font-semibold text-slate-700 block mb-1">Lantai</label>
+                  <input
+                    type="text"
+                    required
+                    value={newRoom.lantai}
+                    onChange={(e) => setNewRoom({ ...newRoom, lantai: e.target.value })}
+                    className="w-full p-2 border border-slate-300 rounded-lg"
+                  />
+                </div>
+              </div>
+
+              <div>
+                <label className="font-semibold text-slate-700 block mb-1">
+                  Penanggung Jawab Ruangan (Opsional)
+                </label>
+                <select
+                  value={newRoom.penanggung_jawab_id}
+                  onChange={(e) => setNewRoom({ ...newRoom, penanggung_jawab_id: e.target.value })}
+                  className="w-full p-2 border border-slate-300 rounded-lg"
+                >
+                  <option value="">-- Pilih Penanggung Jawab --</option>
+                  {users.map((u) => (
+                    <option key={u.id} value={String(u.id)}>
+                      {u.name} ({u.jabatan})
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              <div className="pt-4 border-t border-slate-200 flex justify-end gap-2">
+                <button
+                  type="button"
+                  onClick={() => setIsAddRoomOpen(false)}
+                  className="px-4 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-lg font-semibold"
+                >
+                  Batal
+                </button>
+                <button
+                  type="submit"
+                  disabled={submitting}
+                  className="px-4 py-2 bg-[#1A3673] hover:bg-[#152C5E] disabled:opacity-60 text-white rounded-lg font-semibold flex items-center gap-1.5"
+                >
+                  <Plus className="w-3.5 h-3.5" />
+                  {submitting ? "Menyimpan..." : "Simpan Ruangan"}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
     </div>
   );
 }
